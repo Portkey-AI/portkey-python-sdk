@@ -88,12 +88,10 @@ class SSEDecoder:
         # See: https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation  # noqa: E501
 
         if not line:
-            if (
-                not self._event
-                and not self._data
-                and not self._last_event_id
-                and self._retry is None
-            ):
+            if not self._event and not self._data:
+                # ID and retry fields alone do not carry a message. Preserve
+                # the last event ID for the next data-bearing event.
+                self._retry = None
                 return None
 
             sse = ServerSentEvent(
