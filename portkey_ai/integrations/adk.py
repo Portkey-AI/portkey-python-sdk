@@ -305,16 +305,11 @@ def _get_response_inputs(
     system_instruction = getattr(config, "system_instruction", None) if config else None
     instructions = str(system_instruction) if system_instruction else None
 
-    tools: Optional[list[dict[str, Any]]] = None
-    if config and getattr(config, "tools", None):
-        tool0 = next(iter(getattr(config, "tools", None) or []), None)
-        function_declarations = (
-            getattr(tool0, "function_declarations", None) if tool0 else None
-        )
-        if function_declarations:
-            tools = [
-                _function_declaration_to_tool_param(fd) for fd in function_declarations
-            ]
+    tools = [
+        _function_declaration_to_tool_param(fd)
+        for tool in getattr(config, "tools", None) or []
+        for fd in getattr(tool, "function_declarations", None) or []
+    ] or None
 
     text_config: Optional[dict[str, Any]] = None
     response_schema = getattr(config, "response_schema", None) if config else None
