@@ -87,6 +87,9 @@ class _FakeUsage:
         self.output_tokens = output_tokens
         self.total_tokens = total_tokens
 
+    def model_dump(self) -> dict[str, int]:
+        return vars(self).copy()
+
 
 class _FakeResponse:
     def __init__(self, output: list[Any], usage: Optional[_FakeUsage] = None):
@@ -572,6 +575,42 @@ def test_merge_streamed_function_calls_enriches_existing() -> None:
     streamed_fc = _FakeFunctionCall("do_thing", '{"x":1}', call_id="call_1")
     _merge_streamed_function_calls(response, {0: streamed_fc})
     assert existing_fc.arguments == '{"x":1}'
+
+
+@pytest.mark.asyncio
+async def test_forwards_functions_from_all_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = PortkeyAdk(model="test", api_key="test")
+
+    async def fake_create(**kwargs: Any) -> _FakeResponse:
+        assert [tool["name"] for tool in kwargs["tools"]] == [
+            "get_weather",
+            "get_time",
+            "book",
+        ]
+        assert kwargs["tool_choice"] == "auto"
+        return _FakeResponse(output=[_FakeMessage(text="Done")])
+
+    monkeypatch.setattr(llm._client.responses, "create", fake_create)  # type: ignore[attr-defined]
+    req = _build_request(model="test")
+    req.config = genai_types.GenerateContentConfig(
+        tools=[
+            genai_types.Tool(google_search=genai_types.GoogleSearch()),
+            genai_types.Tool(
+                function_declarations=[
+                    genai_types.FunctionDeclaration(name="get_weather"),
+                    genai_types.FunctionDeclaration(name="get_time"),
+                ]
+            ),
+            genai_types.Tool(
+                function_declarations=[genai_types.FunctionDeclaration(name="book")]
+            ),
+        ]
+    )
+
+    responses = [response async for response in llm.generate_content_async(req)]
+    assert len(responses) == 1
 
 
 def test_get_response_inputs_adds_additional_properties_false_for_tools() -> None:
